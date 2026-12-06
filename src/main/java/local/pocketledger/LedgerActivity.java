@@ -1,0 +1,292 @@
+package local.pocketledger;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.*;
+import android.widget.*;
+import org.json.*;
+import java.math.BigDecimal;
+import java.text.*;
+import java.util.*;
+
+public final class LedgerActivity extends Activity {
+    private static final int HERO = 0xff175344, LIME = 0xffe2f1b7;
+    private int ink = 0xff19332b, accent = HERO, muted = 0xff50665e, paper = 0xfff6f7f1;
+    private int surface = Color.WHITE, secondary = 0xffe6ede2, onAccent = Color.WHITE;
+    private static final String[] THEMES = {"Light","Dark","Pitch Black"};
+    private int themeChoice;
+    private String requestedDraft;
+    private static final String[] METHODS = {"Cash","UPI","Wallet","Card","Bank","Other"};
+    private static final Locale INDIA = new Locale("en","IN");
+    private LinearLayout root, content;
+    private String tab = "Ledger", query = "";
+    private ScrollView scroll;
+    private boolean editing;
+    private final BroadcastReceiver changed = new BroadcastReceiver() {
+        public void onReceive(Context c, Intent i) { if (!editing) draw(); }
+    };
+
+    @Override public void onCreate(Bundle state) {
+        themeChoice = getPreferences(MODE_PRIVATE).getInt("theme",0);
+        if (themeChoice != 0) {
+            setTheme(android.R.style.Theme_Material_NoActionBar);
+            ink = 0xffe9f1eb; accent = 0xffa2dfba; muted = 0xffb1c3b8; onAccent = 0xff103622;
+            paper = themeChoice == 2 ? Color.BLACK : 0xff16201b;
+            surface = themeChoice == 2 ? 0xff111311 : 0xff233129;
+            secondary = themeChoice == 2 ? 0xff1d231e : 0xff304137;
+        }
+        super.onCreate(state);
+        ReviewNotifications.createChannel(this);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        getWindow().setStatusBarColor(paper);
+        getWindow().setNavigationBarColor(paper);
+        getWindow().getDecorView().setSystemUiVisibility(themeChoice == 0 ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        root = column();
+        root.setBackgroundColor(paper);
+        root.setOnApplyWindowInsetsListener((v, in) -> {
+            if (Build.VERSION.SDK_INT >= 35) {
+                android.graphics.Insets bars = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+            }
+            return in;
+        });
+        setContentView(root);
+        if (state != null) tab = state.getString("tab","Ledger");
+        if (state == null) receiveReview(getIntent());
+        else requestedDraft = state.getString("requestedDraft");
+    }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out); out.putString("tab",tab); out.putString("requestedDraft",requestedDraft);
+    }
+    private void receiveReview(Intent i) {
+        if (ReviewNotifications.OPEN.equals(i.getAction()) && i.getData()!=null) {
+            requestedDraft=i.getData().getLastPathSegment();
+            tab="Review";
+        }
+    }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        receiveReview(intent);
+        if (!editing) draw();
+        else if (requestedDraft!=null) toast("Finish this edit to open the selected payment.");
+    }
+    @Override public void onStart() {
+        super.onStart();
+        IntentFilter f = new IntentFilter("local.pocketledger.CHANGED");
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(changed,f,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(changed,f);
+    }
+    @Override public void onStop() { unregisterReceiver(changed); super.onStop(); }
+    @Override public void onResume() {
+        super.onResume();
+        if (!editing) draw();
+        if (!editing && ReviewNotifications.needsPermission(this) && !getPreferences(MODE_PRIVATE).getBoolean("askedForAlerts",false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("askedForAlerts",true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},3);
+        }
+    }
+    private int dp(int n) { return Math.round(getResources().getDisplayMetrics().density*n); }
+    private LinearLayout column() { LinearLayout l=new LinearLayout(this); l.setOrientation(1); return l; }
+    private void pad(View v,int x,int y) { v.setPadding(dp(x),dp(y),dp(x),dp(y)); }
+    private GradientDrawable bg(int color,int radius) {
+        GradientDrawable g=new GradientDrawable(); g.setColor(color); g.setCornerRadius(dp(radius)); return g;
+    }
+    private TextView label(String s,int size,int color,boolean bold) {
+        TextView v=new TextView(this); v.setText(s); v.setTextSize(size); v.setTextColor(color);
+        if (bold) v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        return v;
+    }
+    private void space(LinearLayout l,int height) { l.addView(new View(this),1,dp(height)); }
+    private Button button(String s,boolean primary,Runnable click) {
+        Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(15); b.setTextColor(primary?onAccent:accent);
+        b.setBackground(bg(primary?accent:secondary,12)); b.setStateListAnimator(null); b.setMinHeight(dp(48)); pad(b,12,6);
+        b.setOnClickListener(v->click.run()); return b;
+    }
+    private void nav(LinearLayout l,String name,String title) {
+        Button b=button(title,tab.equals(name),()->{tab=name;draw();});
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1); p.setMargins(dp(2),0,dp(2),0); l.addView(b,p);
+    }
+    private void draw() {
+        JSONObject state;
+        try { state=Vault.read(this); } catch(Exception e) {
+            root.removeAllViews(); root.addView(label("Your encrypted ledger could not be opened.",20,ink,true)); return;
+        }
+        root.removeAllViews();
+        scroll=new ScrollView(this); content=column(); pad(content,20,20); scroll.addView(content);
+        root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        JSONArray rows=state.optJSONArray("rows");
+        ArrayList<JSONObject> all=new ArrayList<>();
+        int pending=0;
+        for(int i=0;i<rows.length();i++){ JSONObject r=rows.optJSONObject(i); all.add(r); if(r.optBoolean("pending"))pending++; }
+        all.sort((a,b)->Long.compare(b.optLong("date"),a.optLong("date")));
+        content.addView(label("Pocket Ledger",16,accent,true)); space(content,12);
+        TextView heading=label(tab.equals("Ledger")?"My expenses":tab.equals("Review")?"Review payments":"Capture settings",34,ink,false);
+        heading.setTypeface(Typeface.SERIF); content.addView(heading); space(content,18);
+        if(tab.equals("Capture")) settings();
+        else if(tab.equals("Ledger")) ledger(all);
+        else {
+            content.addView(label(pending==0?"You’re all caught up.":"Check each payment and add what it was for.",16,muted,false));
+            space(content,14);
+            for(JSONObject r:all) if(r.optBoolean("pending")) card(r);
+        }
+        LinearLayout bar=new LinearLayout(this); pad(bar,8,8); root.addView(bar);
+        nav(bar,"Ledger","Ledger"); nav(bar,"Review",pending==0?"Review":"Review · "+pending); nav(bar,"Capture","Capture");
+        if (requestedDraft != null && !editing) {
+            String id=requestedDraft;
+            requestedDraft=null;
+            for(JSONObject row:all) {
+                if(id.equals(row.optString("id")) && row.optBoolean("pending")) { form(row); return; }
+            }
+            toast("This payment has already been reviewed.");
+        }
+    }
+    private String money(long amount) {
+        NumberFormat n=NumberFormat.getCurrencyInstance(INDIA); n.setCurrency(Currency.getInstance("INR"));
+        if(amount%100==0)n.setMaximumFractionDigits(0);
+        return n.format(BigDecimal.valueOf(amount,2));
+    }
+    private String date(long t,String pattern) {return new SimpleDateFormat(pattern,INDIA).format(new Date(t));}
+    private void ledger(List<JSONObject> all) {
+        long now=System.currentTimeMillis(), total=0; String month=date(now,"yyyyMM");
+        for(JSONObject r:all) if(!r.optBoolean("pending") && month.equals(date(r.optLong("date"),"yyyyMM")))total+=r.optLong("amount");
+        LinearLayout hero=column(); hero.setBackground(bg(HERO,20)); pad(hero,20,18); content.addView(hero);
+        hero.addView(label(date(now,"MMMM yyyy")+"  ·  Total spent",16,LIME,true)); space(hero,6);
+        hero.addView(label(money(total),36,Color.WHITE,true)); space(content,12);
+        content.addView(button("+  Add expense",true,()->form(null))); space(content,22);
+        LinearLayout line=new LinearLayout(this); line.setGravity(Gravity.CENTER_VERTICAL); content.addView(line);
+        line.addView(label("History",22,ink,true),new LinearLayout.LayoutParams(0,-2,1));
+        line.addView(button(query.isEmpty()?"Search":"Clear search",false,()->{
+            if(!query.isEmpty()){query="";draw();return;}
+            EditText field=input("Purpose, merchant or method","");
+            new AlertDialog.Builder(this).setTitle("Search expenses").setView(field).setNegativeButton("Cancel",null)
+                .setPositiveButton("Search",(d,w)->{query=field.getText().toString().trim().toLowerCase(INDIA);draw();}).show();
+        })); space(content,12);
+        String last=""; int count=0;
+        for(JSONObject r:all){
+            if(r.optBoolean("pending"))continue;
+            if(!(r.optString("purpose")+" "+r.optString("merchant")+" "+r.optString("method")).toLowerCase(INDIA).contains(query))continue;
+            String day=date(r.optLong("date"),"EEE, d MMM yyyy");
+            if(!last.equals(day)){space(content,6);content.addView(label(day,14,muted,true));space(content,6);last=day;}
+            card(r);count++;
+        }
+        if(count==0)content.addView(label(query.isEmpty()?"Your confirmed expenses will appear here.":"No matching expenses.",16,muted,false));
+    }
+    private void card(JSONObject r) {
+        boolean pending=r.optBoolean("pending");
+        LinearLayout box=column(); box.setBackground(bg(surface,14)); pad(box,15,13);content.addView(box);space(content,7);
+        LinearLayout line=new LinearLayout(this);box.addView(line);
+        String merchant=r.optString("merchant");
+        line.addView(label(pending?(merchant.isEmpty()?"Payment":merchant):r.optString("purpose"),18,ink,true),new LinearLayout.LayoutParams(0,-2,1));
+        line.addView(label(money(r.optLong("amount")),18,accent,true));
+        space(box,5); box.addView(label(r.optString("method")+"  ·  "+(pending?r.optString("source")+"  ·  "+date(r.optLong("date"),"d MMM, h:mm a"):merchant.isEmpty()?r.optString("source"):merchant),14,muted,false));
+        if(pending){space(box,8);box.addView(button("Review payment",false,()->form(r)));}
+        box.setOnClickListener(v->form(r)); box.setFocusable(true);
+    }
+    private EditText input(String hint,String value) {
+        EditText e=new EditText(this); e.setSingleLine();e.setTextSize(17);e.setHint(hint);e.setText(value);return e;
+    }
+    private void field(LinearLayout l,String name,View view) {space(l,10);l.addView(label(name,14,muted,true));l.addView(view);}
+    private void form(JSONObject existing) {
+        boolean pending=existing!=null && existing.optBoolean("pending");
+        LinearLayout f=column();pad(f,20,6);ScrollView wrap=new ScrollView(this);wrap.addView(f);
+        EditText amount=input("0.00",existing==null?"":BigDecimal.valueOf(existing.optLong("amount"),2).toPlainString());
+        amount.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);field(f,"Amount (₹)",amount);
+        EditText purpose=input("e.g. Lunch at work",existing==null?"":existing.optString("purpose"));field(f,"Purpose",purpose);
+        EditText merchant=input("Optional",existing==null?"":existing.optString("merchant"));field(f,"Paid to",merchant);
+        Spinner method=new Spinner(this);
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,METHODS);
+        method.setAdapter(adapter); if(existing!=null)method.setSelection(Math.max(0,Arrays.asList(METHODS).indexOf(existing.optString("method"))));
+        field(f,"Payment method",method);
+        Calendar cal=Calendar.getInstance();if(existing!=null)cal.setTimeInMillis(existing.optLong("date"));
+        Button day=button(date(cal.getTimeInMillis(),"d MMM yyyy"),false,()->{});
+        day.setOnClickListener(v->new DatePickerDialog(this,(view,y,m,d)->{cal.set(y,m,d);day.setText(date(cal.getTimeInMillis(),"d MMM yyyy"));},
+            cal.get(Calendar.YEAR),cal.get(Calendar.MONTH),cal.get(Calendar.DAY_OF_MONTH)).show());field(f,"Expense date",day);
+        if(existing!=null){space(f,10);f.addView(label("Source · "+existing.optString("source"),14,muted,false));}
+        AlertDialog.Builder builder=new AlertDialog.Builder(this).setTitle(pending?"Review payment":existing==null?"Add expense":"Edit expense").setView(wrap)
+            .setNegativeButton("Cancel",null).setPositiveButton(pending?"Confirm":"Save",null);
+        if(existing!=null)builder.setNeutralButton(pending?"Dismiss":"Delete",null);
+        AlertDialog dialog=builder.create();editing=true;dialog.setOnDismissListener(d->{editing=false;draw();});dialog.show();
+        dialog.getButton(-1).setOnClickListener(v->{
+            String raw=amount.getText().toString().trim();long value;
+            try {if(!raw.matches("[0-9]{1,10}(\\.[0-9]{1,2})?"))throw new NumberFormatException();value=PaymentParser.paise(raw);if(value<=0)throw new NumberFormatException();}
+            catch(RuntimeException e){amount.setError("Enter a positive amount with up to two decimals");return;}
+            String why=purpose.getText().toString().trim();if(why.isEmpty()){purpose.setError("Enter what this expense was for");return;}
+            try{
+                JSONObject entry=Vault.row(value,method.getSelectedItem().toString(),why,merchant.getText().toString().trim(),cal.getTimeInMillis(),existing==null?"Manual":existing.optString("source"),false);
+                if(existing!=null)entry.put("id",existing.getString("id"));
+                replace(existing,entry);dialog.dismiss();
+            }catch(Exception e){toast("Could not save this expense");}
+        });
+        if(existing!=null)dialog.getButton(-3).setOnClickListener(v->new AlertDialog.Builder(this)
+            .setTitle(pending?"Dismiss this draft?":"Delete this expense?").setNegativeButton("Keep",null)
+            .setPositiveButton(pending?"Dismiss":"Delete",(a,b)->{try{replace(existing,null);dialog.dismiss();}catch(Exception e){toast("Could not remove this entry");}}).show());
+    }
+    private void replace(JSONObject old,JSONObject entry)throws Exception {
+        Vault.change(this,state->{
+            JSONArray rows=state.getJSONArray("rows");
+            if(old!=null){
+                int i=0;while(i<rows.length()&&!rows.getJSONObject(i).getString("id").equals(old.getString("id")))i++;
+                if(i==rows.length())throw new IllegalStateException();
+                rows.remove(i);
+            }
+            if(entry!=null)rows.put(entry);
+        });
+        if(old!=null && old.optBoolean("pending")) ReviewNotifications.clear(this,old.getString("id"));
+    }
+    private void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
+    private void settings(){
+        content.addView(label("Appearance",21,ink,true));space(content,8);
+        content.addView(button("Theme · "+THEMES[themeChoice],false,()->new AlertDialog.Builder(this)
+            .setTitle("Choose a theme").setSingleChoiceItems(THEMES,themeChoice,(dialog,choice)->{
+                dialog.dismiss();
+                if(choice!=themeChoice) {
+                    getPreferences(MODE_PRIVATE).edit().putInt("theme",choice).apply();
+                    recreate();
+                }
+            }).setNegativeButton("Cancel",null).show()));
+        space(content,22);content.addView(label("Review alerts",21,ink,true));space(content,6);
+        boolean alerts=ReviewNotifications.enabled(this);
+        content.addView(label(alerts?"Enabled · Tap a payment alert to edit and confirm it.":"Off · Enable alerts to review each new payment as it arrives.",15,muted,false));space(content,8);
+        content.addView(button(alerts?"Manage review alerts":"Enable review alerts",false,()->{
+            if(ReviewNotifications.needsPermission(this) && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},3);
+            else startActivity(ReviewNotifications.settings(this));
+        }));
+        space(content,22);
+        content.addView(label("Capture creates drafts from new outgoing payments. Open Review to check them before they count toward spending.",16,muted,false));
+        space(content,18);boolean sms=checkSelfPermission(Manifest.permission.RECEIVE_SMS)==PackageManager.PERMISSION_GRANTED;
+        content.addView(label("Incoming SMS",21,ink,true));space(content,6);
+        content.addView(label(sms?"SMS access is enabled.":"Allow SMS access to detect new bank debit alerts.",15,muted,false));space(content,8);
+        content.addView(button(sms?"Manage SMS permission":"Allow SMS access",false,()->{
+            if(sms)appSettings();else requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS},2);
+        }));
+        space(content,22);content.addView(label("Payment notifications",21,ink,true));space(content,6);
+        NotificationManager nm=getSystemService(NotificationManager.class);
+        ComponentName listener=new ComponentName(this,PaymentAlerts.class);
+        String listeners=Settings.Secure.getString(getContentResolver(),"enabled_notification_listeners");
+        boolean enabled=Build.VERSION.SDK_INT>=27 ? nm.isNotificationListenerAccessGranted(listener)
+            : listeners!=null && Arrays.asList(listeners.split(":")).contains(listener.flattenToString());
+        content.addView(label((enabled?"Enabled":"Disabled")+" · "+android.text.TextUtils.join(", ",PaymentAlerts.APPS.values()),15,muted,false));
+        space(content,8);content.addView(button("Manage notification access",false,()->{
+            try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(ActivityNotFoundException e){appSettings();}
+        }));
+        space(content,22);content.addView(label("Device storage",21,ink,true));space(content,6);
+        content.addView(label("Expenses and drafts are encrypted on this phone. Uninstalling Pocket Ledger or clearing its storage erases your ledger.",15,muted,false));
+    }
+    private void appSettings(){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName())));}
+    @Override public void onRequestPermissionsResult(int request,String[] perms,int[] results){
+        super.onRequestPermissionsResult(request,perms,results);draw();
+        if(request==2 && (results.length==0 || results[0]!=PackageManager.PERMISSION_GRANTED)){
+            new AlertDialog.Builder(this).setTitle("SMS access is off").setMessage("You can enable SMS in app permissions if your phone allows it. Payment notifications and manual entry work independently.")
+            .setNegativeButton("Close",null).setPositiveButton("App settings",(d,w)->appSettings()).show();
+        }
+    }
+}
