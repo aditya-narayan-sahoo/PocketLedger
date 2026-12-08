@@ -29,6 +29,11 @@ public class PaymentParserCheck {
         accepts("Payment successful\n₹12.50 to Tea Stall",1250,"Tea Stall","Bank","");
         rejects("Payment successful\nReceived ₹12.50 from Tea Stall");
         rejects("Payment successful: ₹40");
+        accepts("Paid to\nCorner Tea\n₹35\nUPI Lite balance ₹190",3500,"Corner Tea","UPI Lite","");
+        accepts("₹17 paid to Asha via UPI LITE",1700,"Asha","UPI Lite","");
+        rejects("UPI Lite top-up: Rs 500 debited");
+        rejects("Received ₹120 via UPI Lite");
+        rejects("UPI Lite balance ₹180");
         System.out.println(checked + " parser checks passed");
     }
 }

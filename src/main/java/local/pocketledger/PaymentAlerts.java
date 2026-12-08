@@ -22,6 +22,10 @@ public final class PaymentAlerts extends NotificationListenerService {
         if (e == null) return;
         CharSequence body = e.getCharSequence(Notification.EXTRA_BIG_TEXT);
         if (body == null || body.length() == 0) body = e.getCharSequence(Notification.EXTRA_TEXT, "");
+        if(body.length()==0){
+            CharSequence[] lines=e.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+            if(lines!=null)body=android.text.TextUtils.join("\n",lines);
+        }
         String text = e.getCharSequence(Notification.EXTRA_TITLE, "") + "\n" + body;
         long eventTime = n.getNotification().when > 0 ? n.getNotification().when : n.getPostTime();
         Vault.capture(this, text, "UPI", app, n.getKey() + "|" + eventTime + "|" + text, n.getPostTime());

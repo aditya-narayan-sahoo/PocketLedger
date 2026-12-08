@@ -7,7 +7,7 @@ import java.util.*;
 
 final class ExpenseCsv {
     static final String HEADER="Date,Time,Amount,Method,Purpose,Merchant,Status,Source,ID";
-    static final String[] METHODS={"Cash","UPI","Wallet","Card","Bank","Other"};
+    static final String[] METHODS={"Cash","UPI","UPI Lite","Wallet","Card","Bank","Other"};
     static final class Entry {
         String purpose, merchant, method, id;
         long amount, date;

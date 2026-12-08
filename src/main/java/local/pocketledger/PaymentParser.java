@@ -15,6 +15,9 @@ final class PaymentParser {
     private static final Pattern ACTION = pattern(VERB);
     private static final Pattern SUCCESS_TO = pattern("\\bpayment\\s+(?:was\\s+)?successful\\b[\\s\\S]{0,100}?"+MONEY+"\\s+to\\s+");
     private static final Pattern AMOUNT = pattern(MONEY);
+    private static final Pattern LITE = pattern("\\bupi[\\s-]*lite\\b");
+    private static final Pattern FUNDING = pattern("\\b(?:top[ -]?up|load(?:ed|ing)?|add(?:ed|ing)?\\s+(?:money|funds))\\b");
+    private static final Pattern RECEIPT = pattern("\\b(?:paid|sent)\\s+to\\s+([^\\r\\n₹]{1,65}?)\\s+" + MONEY);
     private static final Pattern MERCHANT = pattern("\\b(?:to|at)\\s+(?!your\\b|account\\b|a/c\\b)([\\p{L}\\d][\\p{L}\\d .@_&'-]{0,65}?)(?=\\s+(?:on|via|from|using|ref|upi ref|txn|avl|bal|a/c|at \\d)\\b|[;,!\\n]|\\.\\s|$)");
     private static final Pattern REF = pattern("\\b(?:UPI\\s*(?:ref(?:erence)?|txn)|ref(?:erence)?|UTR|RRN)(?:\\s*(?:no\\.?|number|id))?\\s*[:#.-]?\\s*(\\d{10,18})\\b");
 
@@ -27,9 +30,17 @@ final class PaymentParser {
         return new BigDecimal(number.replace(",", "")).movePointRight(2).longValueExact();
     }
     static PaymentParser parse(String text, String defaultMethod) {
-        if (SKIP.matcher(text).find() || (!ACTION.matcher(text).find() && !SUCCESS_TO.matcher(text).find())) return null;
+        text=text.replace('\u00a0',' ').replace('\u202f',' ');
+        boolean lite=LITE.matcher(text).find();
+        if (SKIP.matcher(text).find() || (lite && FUNDING.matcher(text).find()) || (!ACTION.matcher(text).find() && !SUCCESS_TO.matcher(text).find())) return null;
+        Matcher receipt=RECEIPT.matcher(text);
+        boolean hasReceipt=receipt.find();
+        if(hasReceipt && receipt.group(1).toLowerCase(Locale.ROOT).matches(".*\\b(?:bal|balance)\\b.*"))return null;
         Matcher amount = AFTER.matcher(text);
-        if (!amount.find()) {
+        String number;
+        if(hasReceipt)number=receipt.group(2);
+        else {
+          if (!amount.find()) {
             amount = BEFORE.matcher(text);
             if (!amount.find()) {
                 amount = AMOUNT.matcher(text);
@@ -38,13 +49,16 @@ final class PaymentParser {
                 candidates.find();
                 if (candidates.find() || text.substring(0, amount.start()).toLowerCase(Locale.ROOT).matches("(?s).*\\b(?:bal|balance)\\b.*")) return null;
             }
+          }
+          number=amount.group(1);
         }
         long value;
-        try { value = paise(amount.group(1)); } catch (RuntimeException e) { return null; }
+        try { value = paise(number); } catch (RuntimeException e) { return null; }
         if (value <= 0 || value > 999999999999L) return null;
         Matcher merchant = MERCHANT.matcher(text), ref = REF.matcher(text);
         String low = text.toLowerCase(Locale.ROOT);
-        String method = low.contains("wallet") ? "Wallet" : low.contains("upi") ? "UPI" : low.contains("card") ? "Card" : defaultMethod;
-        return new PaymentParser(value, merchant.find() ? merchant.group(1).trim() : "", method, ref.find() ? ref.group(1) : "");
+        String method = lite ? "UPI Lite" : low.contains("wallet") ? "Wallet" : low.contains("upi") ? "UPI" : low.contains("card") ? "Card" : defaultMethod;
+        String payee=hasReceipt ? receipt.group(1).trim() : merchant.find() ? merchant.group(1).trim() : "";
+        return new PaymentParser(value, payee, method, ref.find() ? ref.group(1) : "");
     }
 }

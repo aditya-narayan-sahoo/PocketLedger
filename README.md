@@ -10,12 +10,12 @@ Download `PocketLedger.apk` under **Assets** in the latest release, copy it to y
 
 ## Using Pocket Ledger
 
-| Tab | What you can do |
+| Screen | What you can do |
 | --- | --- |
 | Ledger | Add cash, UPI, wallet, card, bank or other expenses. Search by purpose, merchant or method. Tap an entry to edit its details. |
 | Review | Check a captured or imported amount, merchant, date and payment method. Add a purpose, then confirm or dismiss the draft. |
-| Capture | Check notification access, paste the text of a missed payment receipt, or enter an expense manually. |
-| Settings | Change the theme, configure payment capture and review alerts, or transfer expenses using CSV. |
+| Capture | Check notification access, choose a receipt image, paste payment text, or enter an expense manually. |
+| Settings (top-right sliders) | Change the theme, configure payment capture and review alerts, or transfer expenses using CSV. |
 
 Choose **Light**, **Dark** or **Pitch Black** under **Settings → Appearance**. To review a payment as soon as it is captured, allow Pocket Ledger to send notifications. Tapping a review alert opens that payment. Swiping it away keeps the draft available in Review.
 
@@ -28,6 +28,9 @@ Choose **Light**, **Dark** or **Pitch Black** under **Settings → Appearance**.
 Supported notification sources are Google Pay, PhonePe, Paytm, BHIM, CRED and Amazon Pay. Bank debit SMS capture is optional and works independently. Android may require **Allow restricted settings** in Pocket Ledger’s app info for sideloaded apps.
 
 Capture reads new alerts. A success screen inside a payment app alone cannot trigger capture. If a payment is missing, use **Capture → Paste receipt**, enter it manually, or import a CSV. Recognition depends on English-language wording and visible amounts. Matching transaction references and amounts suppress duplicate alerts. Without a shared reference, two drafts can appear for review.
+
+For a silent **PhonePe UPI Lite** payment, open the transaction in PhonePe history and use its share action, if available. Choose **Pocket Ledger** for a text or image receipt. You can also choose a saved screenshot under **Capture → Choose receipt image**. Image text recognition runs on the device using a bundled model. Check the amount, recipient, payment method and date, then tap **Add to Review**. If recognition misses a field, enter it alongside the image. For older receipts the date initially shows today.
+
 
 ## Work with your data in Excel
 

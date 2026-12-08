@@ -30,6 +30,7 @@ public final class LedgerActivity extends Activity {
     private static final Locale INDIA = new Locale("en","IN");
     private LinearLayout root, content;
     private String tab = "Ledger", query = "";
+    private String settingsReturn="Ledger";
     private ScrollView scroll;
     private boolean editing;
     private final BroadcastReceiver changed = new BroadcastReceiver() {
@@ -61,14 +62,16 @@ public final class LedgerActivity extends Activity {
             return in;
         });
         setContentView(root);
-        if (state != null) tab = state.getString("tab","Ledger");
+        if (state != null) {tab = state.getString("tab","Ledger");settingsReturn=state.getString("settingsReturn","Ledger");}
         if (state == null) receiveReview(getIntent());
         else requestedDraft = state.getString("requestedDraft");
     }
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out); out.putString("tab",tab); out.putString("requestedDraft",requestedDraft);
+        out.putString("settingsReturn",settingsReturn);
     }
     private void receiveReview(Intent i) {
+        if("local.pocketledger.SHOW_REVIEW".equals(i.getAction()))tab="Review";
         if (ReviewNotifications.OPEN.equals(i.getAction()) && i.getData()!=null) {
             requestedDraft=i.getData().getLastPathSegment();
             tab="Review";
@@ -107,15 +110,43 @@ public final class LedgerActivity extends Activity {
         return v;
     }
     private void space(LinearLayout l,int height) { l.addView(new View(this),1,dp(height)); }
+    private LinearLayout section(String title){
+        LinearLayout panel=column();panel.setBackground(bg(surface,20));pad(panel,18,16);
+        content.addView(panel);space(content,12);
+        panel.addView(label(title,19,ink,true));space(panel,6);return panel;
+    }
     private Button button(String s,boolean primary,Runnable click) {
         Button b=new Button(this); b.setText(s); b.setAllCaps(false); b.setTextSize(15); b.setTextColor(primary?onAccent:accent);
-        b.setBackground(bg(primary?accent:secondary,12)); b.setStateListAnimator(null); b.setMinHeight(dp(48)); pad(b,12,6);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22888888),bg(primary?accent:secondary,16),null)); b.setStateListAnimator(null); b.setMinHeight(dp(48)); pad(b,12,6);
         b.setOnClickListener(v->click.run()); return b;
     }
-    private void nav(LinearLayout l,String name,String title) {
-        Button b=button(title,tab.equals(name),()->{tab=name;visibleRows=60;draw();});
-        pad(b,2,6);b.setTextSize(14);
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1); p.setMargins(dp(2),0,dp(2),0); l.addView(b,p);
+    private void openSettings(){settingsReturn=tab;tab="Settings";draw();}
+    @Override public void onBackPressed(){
+        if(tab.equals("Settings")){tab=settingsReturn;draw();}
+        else if(!tab.equals("Ledger")){tab="Ledger";draw();}
+        else super.onBackPressed();
+    }
+    private ImageView icon(int resource,int color){
+        ImageView v=new ImageView(this);v.setImageResource(resource);v.setColorFilter(color);return v;
+    }
+    private void nav(LinearLayout bar,String name,String title,int resource) {
+        boolean active=tab.equals(name);
+        LinearLayout item=column();item.setGravity(Gravity.CENTER);pad(item,2,4);
+        ImageView glyph=icon(resource,active?accent:muted);pad(glyph,12,3);
+        if(active)glyph.setBackground(bg(secondary,14));
+        item.addView(glyph,dp(52),dp(28));item.addView(label(title,12,active?accent:muted,active));
+        item.setContentDescription(title);item.setFocusable(true);item.setSelected(active);
+        item.setOnClickListener(v->{tab=name;visibleRows=60;draw();});
+        bar.addView(item,new LinearLayout.LayoutParams(0,-2,1));
+    }
+    private void toolbar(){
+        LinearLayout row=new LinearLayout(this);pad(row,18,3);row.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ledger);row.addView(mark,dp(26),dp(26));
+        TextView name=label("Pocket Ledger",18,ink,true);pad(name,9,0);row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        boolean settings=tab.equals("Settings");ImageView action=icon(settings?R.drawable.nav_back:R.drawable.nav_settings,ink);
+        pad(action,12,12);action.setBackground(bg(surface,20));action.setContentDescription(settings?"Back":"Settings");action.setFocusable(true);
+        action.setOnClickListener(v->{if(settings)onBackPressed();else openSettings();});row.addView(action,dp(48),dp(48));
+        root.addView(row);
     }
     private void draw() {
         JSONObject state;
@@ -123,6 +154,7 @@ public final class LedgerActivity extends Activity {
             root.removeAllViews(); root.addView(label("Your encrypted ledger could not be opened.",20,ink,true)); return;
         }
         root.removeAllViews();
+        toolbar();
         scroll=new ScrollView(this); content=column(); pad(content,20,20); scroll.addView(content);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         JSONArray rows=state.optJSONArray("rows");
@@ -130,9 +162,8 @@ public final class LedgerActivity extends Activity {
         int pending=0;
         for(int i=0;i<rows.length();i++){ JSONObject r=rows.optJSONObject(i); all.add(r); if(r.optBoolean("pending"))pending++; }
         all.sort((a,b)->Long.compare(b.optLong("date"),a.optLong("date")));
-        content.addView(label("Pocket Ledger",16,accent,true)); space(content,12);
-        TextView heading=label(tab.equals("Ledger")?"My expenses":tab.equals("Review")?"Review payments":tab,34,ink,false);
-        heading.setTypeface(Typeface.SERIF); content.addView(heading); space(content,18);
+        TextView heading=label(tab.equals("Ledger")?"Overview":tab.equals("Review")?"Review inbox":tab,34,ink,true);
+        heading.setLetterSpacing(-0.035f);content.addView(heading); space(content,18);
         if(tab.equals("Settings")) settings();
         else if(tab.equals("Capture")) capturePanel();
         else if(tab.equals("Ledger")) ledger(all);
@@ -143,8 +174,12 @@ public final class LedgerActivity extends Activity {
             for(JSONObject r:all) if(r.optBoolean("pending") && ++count<=visibleRows) card(r);
             if(count>visibleRows) more();
         }
-        LinearLayout bar=new LinearLayout(this); pad(bar,8,8); root.addView(bar);
-        nav(bar,"Ledger","Ledger"); nav(bar,"Review",pending==0?"Review":"Review ("+pending+")"); nav(bar,"Capture","Capture");nav(bar,"Settings","Settings");
+        if(!tab.equals("Settings")){
+            LinearLayout bar=new LinearLayout(this);pad(bar,8,4);bar.setBackgroundColor(surface);root.addView(bar);
+            nav(bar,"Ledger","Ledger",R.drawable.nav_ledger);
+            nav(bar,"Review",pending==0?"Review":"Review · "+pending,R.drawable.nav_review);
+            nav(bar,"Capture","Capture",R.drawable.nav_capture);
+        }
         if (requestedDraft != null && !editing) {
             String id=requestedDraft;
             requestedDraft=null;
@@ -167,11 +202,14 @@ public final class LedgerActivity extends Activity {
     private String date(long t,String pattern) {return new SimpleDateFormat(pattern,INDIA).format(new Date(t));}
     private void ledger(List<JSONObject> all) {
         long now=System.currentTimeMillis(), total=0; String month=date(now,"yyyyMM");
-        for(JSONObject r:all) if(!r.optBoolean("pending") && month.equals(date(r.optLong("date"),"yyyyMM")))total+=r.optLong("amount");
-        LinearLayout hero=column(); hero.setBackground(bg(HERO,20)); pad(hero,20,18); content.addView(hero);
-        hero.addView(label(date(now,"MMMM yyyy")+"  ·  Total spent",16,LIME,true)); space(hero,6);
-        hero.addView(label(money(total),36,Color.WHITE,true)); space(content,12);
-        content.addView(button("+  Add expense",true,()->form(null))); space(content,22);
+        int transactions=0;
+        for(JSONObject r:all) if(!r.optBoolean("pending") && month.equals(date(r.optLong("date"),"yyyyMM"))){total+=r.optLong("amount");transactions++;}
+        LinearLayout hero=column();GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff123e36,0xff23594e,0xff1d5141});
+        wash.setCornerRadius(dp(24));hero.setBackground(wash);pad(hero,22,20);content.addView(hero);
+        hero.addView(label(date(now,"MMMM yyyy")+"  ·  Total spent",15,LIME,true));space(hero,6);
+        TextView sum=label(money(total),38,Color.WHITE,true);sum.setLetterSpacing(-0.045f);hero.addView(sum);
+        hero.addView(label(transactions+" confirmed "+(transactions==1?"expense":"expenses"),14,0xffd8eadb,false));space(hero,16);
+        Button add=button("+   Add expense",false,()->form(null));add.setBackground(bg(LIME,18));add.setTextColor(HERO);hero.addView(add,new LinearLayout.LayoutParams(-2,-2));space(content,22);
         LinearLayout line=new LinearLayout(this); line.setGravity(Gravity.CENTER_VERTICAL); content.addView(line);
         line.addView(label("History",22,ink,true),new LinearLayout.LayoutParams(0,-2,1));
         line.addView(button(query.isEmpty()?"Search":"Clear search",false,()->{
@@ -201,7 +239,7 @@ public final class LedgerActivity extends Activity {
         line.addView(label(money(r.optLong("amount")),18,accent,true));
         space(box,5); box.addView(label(r.optString("method")+"  ·  "+(pending?r.optString("source")+"  ·  "+date(r.optLong("date"),"d MMM, h:mm a"):merchant.isEmpty()?r.optString("source"):merchant),14,muted,false));
         if(pending && !r.optString("purpose").isEmpty())box.addView(label(r.optString("purpose"),15,ink,false));
-        if(pending){space(box,8);box.addView(button("Review payment",false,()->form(r)));}
+        if(pending){space(box,5);box.addView(label("Review payment  ›",14,accent,true));}
         box.setOnClickListener(v->form(r)); box.setFocusable(true);
     }
     private EditText input(String hint,String value) {
@@ -264,12 +302,13 @@ public final class LedgerActivity extends Activity {
             : listeners!=null && Arrays.asList(listeners.split(":")).contains(listener.flattenToString());
     }
     private void capturePanel(){
-        content.addView(label("UPI app notifications",21,ink,true));space(content,6);
-        content.addView(label((listenerEnabled()?"Access enabled. ":"Access is off. ")+"A supported UPI app’s outgoing payment alert can create a draft at any amount, even when your bank skips the SMS. Enable transaction notifications in your payment app too.",16,muted,false));
-        space(content,12);content.addView(button("Capture settings",false,()->{tab="Settings";draw();}));
-        space(content,24);content.addView(label("Missing a payment?",21,ink,true));space(content,6);
-        content.addView(label("Paste the text of a receipt to create a review draft. Check the date for older receipts.",16,muted,false));
-        space(content,12);content.addView(button("Paste receipt",true,()->{
+        LinearLayout panel=section("UPI app notifications");
+        panel.addView(label((listenerEnabled()?"Access enabled. ":"Access is off. ")+"A supported UPI app’s outgoing payment alert can create a draft at any amount, even when your bank skips the SMS. Enable transaction notifications in your payment app too.",16,muted,false));
+        space(panel,12);panel.addView(button("Capture settings",false,this::openSettings));
+        panel=section("Missing a payment?");
+        panel.addView(label("For a silent PhonePe UPI Lite payment, share the receipt to Pocket Ledger or choose its image here. Check the details before adding it to Review.",16,muted,false));
+        space(panel,12);panel.addView(button("Choose receipt image",true,()->startActivity(new Intent(this,ReceiptActivity.class))));
+        space(panel,8);panel.addView(button("Paste receipt",false,()->{
             EditText receipt=input("e.g. Paid ₹45 to Corner Tea","");receipt.setSingleLine(false);receipt.setMinLines(3);
             AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Paste payment receipt").setView(receipt)
                 .setPositiveButton("Create draft",null).setNegativeButton("Cancel",null).create();
@@ -279,11 +318,11 @@ public final class LedgerActivity extends Activity {
                 if(error!=null){receipt.setError(error);return;}
                 dialog.dismiss();tab="Review";draw();
             });
-        }));space(content,8);content.addView(button("Enter expense manually",false,()->form(null)));
+        }));space(panel,8);panel.addView(button("Enter expense manually",false,()->form(null)));
     }
     private void settings(){
-        content.addView(label("Appearance",21,ink,true));space(content,8);
-        content.addView(button("Theme · "+THEMES[themeChoice],false,()->new AlertDialog.Builder(this)
+        LinearLayout panel=section("Appearance");
+        panel.addView(button("Theme · "+THEMES[themeChoice],false,()->new AlertDialog.Builder(this)
             .setTitle("Choose a theme").setSingleChoiceItems(THEMES,themeChoice,(dialog,choice)->{
                 dialog.dismiss();
                 if(choice!=themeChoice) {
@@ -291,34 +330,33 @@ public final class LedgerActivity extends Activity {
                     recreate();
                 }
             }).setNegativeButton("Cancel",null).show()));
-        space(content,22);content.addView(label("Review alerts",21,ink,true));space(content,6);
+        panel=section("Review alerts");
         boolean alerts=ReviewNotifications.enabled(this);
-        content.addView(label(alerts?"Enabled · Tap a payment alert to edit and confirm it.":"Off · Enable alerts to review each new payment as it arrives.",15,muted,false));space(content,8);
-        content.addView(button(alerts?"Manage review alerts":"Enable review alerts",false,()->{
+        panel.addView(label(alerts?"Enabled · Tap a payment alert to edit and confirm it.":"Off · Enable alerts to review each new payment as it arrives.",15,muted,false));space(panel,8);
+        panel.addView(button(alerts?"Manage review alerts":"Enable review alerts",false,()->{
             if(ReviewNotifications.needsPermission(this) && shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},3);
             else startActivity(ReviewNotifications.settings(this));
         }));
-        space(content,22);
-        content.addView(label("Capture creates drafts from new outgoing payments. Open Review to check them before they count toward spending.",16,muted,false));
-        space(content,18);boolean sms=checkSelfPermission(Manifest.permission.RECEIVE_SMS)==PackageManager.PERMISSION_GRANTED;
-        content.addView(label("Incoming SMS",21,ink,true));space(content,6);
-        content.addView(label(sms?"SMS access is enabled.":"Allow SMS access to detect new bank debit alerts.",15,muted,false));space(content,8);
-        content.addView(button(sms?"Manage SMS permission":"Allow SMS access",false,()->{
+
+        boolean sms=checkSelfPermission(Manifest.permission.RECEIVE_SMS)==PackageManager.PERMISSION_GRANTED;
+        panel=section("Incoming SMS");
+        panel.addView(label(sms?"SMS access is enabled.":"Allow SMS access to detect new bank debit alerts.",15,muted,false));space(panel,8);
+        panel.addView(button(sms?"Manage SMS permission":"Allow SMS access",false,()->{
             if(sms)appSettings();else requestPermissions(new String[]{Manifest.permission.RECEIVE_SMS},2);
         }));
-        space(content,22);content.addView(label("Payment notifications",21,ink,true));space(content,6);
+        panel=section("Payment notifications");
         boolean enabled=listenerEnabled();
-        content.addView(label((enabled?"Enabled":"Disabled")+" · "+android.text.TextUtils.join(", ",PaymentAlerts.APPS.values()),15,muted,false));
-        space(content,8);content.addView(button("Manage notification access",false,()->{
+        panel.addView(label((enabled?"Enabled":"Disabled")+" · "+android.text.TextUtils.join(", ",PaymentAlerts.APPS.values()),15,muted,false));
+        space(panel,8);panel.addView(button("Manage notification access",false,()->{
             try{startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));}catch(ActivityNotFoundException e){appSettings();}
         }));
-        space(content,22);content.addView(label("Excel & CSV",21,ink,true));space(content,6);
-        content.addView(label("Export confirmed expenses and drafts as an unencrypted CSV. Save it somewhere private. Imports require Date and Amount columns and go to Review.",15,muted,false));
-        space(content,8);content.addView(button("Export CSV",false,()->pickCsv(EXPORT)));
-        space(content,8);content.addView(button("Import CSV for review",false,()->pickCsv(IMPORT)));
-        space(content,22);content.addView(label("Device storage",21,ink,true));space(content,6);
-        content.addView(label("Expenses and drafts are encrypted on this phone. Uninstalling Pocket Ledger or clearing its storage erases your ledger.",15,muted,false));
+        panel=section("Excel & CSV");
+        panel.addView(label("Export confirmed expenses and drafts as an unencrypted CSV. Save it somewhere private. Imports require Date and Amount columns and go to Review.",15,muted,false));
+        space(panel,8);panel.addView(button("Export CSV",false,()->pickCsv(EXPORT)));
+        space(panel,8);panel.addView(button("Import CSV for review",false,()->pickCsv(IMPORT)));
+        panel=section("Device storage");
+        panel.addView(label("Expenses and drafts are encrypted on this phone. Uninstalling Pocket Ledger or clearing its storage erases your ledger.",15,muted,false));
     }
     private void pickCsv(int action){
         Intent i=new Intent(action==EXPORT?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);

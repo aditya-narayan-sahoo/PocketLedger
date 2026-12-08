@@ -60,6 +60,9 @@ final class Vault {
     static synchronized String capture(Context c, String text, String method, String source, String event, long date) {
         PaymentParser p = PaymentParser.parse(text, method);
         if (p == null) return "No outgoing INR payment recognized. Enter the expense manually.";
+        return saveCapture(c,p,source,event,date);
+    }
+    static synchronized String saveCapture(Context c,PaymentParser p,String source,String event,long date) {
         try {
             String identity = p.reference.isEmpty() ? source + "|" + event + "|" + p.paise + "|" + p.merchant : "ref|" + p.reference + "|" + p.paise;
             String hash = android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8)), android.util.Base64.NO_WRAP);
