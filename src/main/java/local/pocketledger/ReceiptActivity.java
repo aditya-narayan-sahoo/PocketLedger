@@ -30,6 +30,7 @@ public final class ReceiptActivity extends Activity {
     @Override public void onCreate(Bundle state){
         int theme=getSharedPreferences("LedgerActivity",MODE_PRIVATE).getInt("theme",0);
         setTheme(theme==0?android.R.style.Theme_Material_Light_NoActionBar:android.R.style.Theme_Material_NoActionBar);
+        Appearance.apply(this,theme!=0);
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         ScrollView scroll=new ScrollView(this);page=new LinearLayout(this);page.setOrientation(1);
@@ -48,7 +49,10 @@ public final class ReceiptActivity extends Activity {
         label("Payment method",14);method=new Spinner(this);
         method.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,ExpenseCsv.METHODS));method.setSelection(1);page.addView(method);
         day=button("",()->new DatePickerDialog(this,(v,y,m,d)->{date.set(y,m,d);updateDay();},date.get(Calendar.YEAR),date.get(Calendar.MONTH),date.get(Calendar.DAY_OF_MONTH)).show());updateDay();
-        save=button("Add to Review",this::save);button("Cancel",this::finish);
+        save=button("Add to Review",this::save);
+        int accent=Appearance.swatch(this,Appearance.selected(this),theme!=0);
+        save.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));
+        save.setTextColor(Appearance.foreground(accent));button("Cancel",this::finish);
         Intent i=getIntent();
         if(Intent.ACTION_SEND.equals(i.getAction()) && "text/plain".equals(i.getType())){
             CharSequence raw=i.getCharSequenceExtra(Intent.EXTRA_TEXT);

@@ -22,14 +22,22 @@ try {
         & "$env:JAVA_HOME\bin\keytool.exe" -genkeypair -keystore $keyFile -storetype PKCS12 -storepass:env POCKET_LEDGER_SIGN_PASS -keypass:env POCKET_LEDGER_SIGN_PASS -alias ledger -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Pocket Ledger Personal'
         if ($LASTEXITCODE) { throw 'Signing key generation failed.' }
     }
-    $unsigned = Get-ChildItem build\outputs\apk\release\*-unsigned.apk | Select-Object -First 1
+    $outputDir = 'build\outputs\apk\release'
+    $metadata = Get-Content (Join-Path $outputDir 'output-metadata.json') -Raw | ConvertFrom-Json
     $signer = Join-Path $env:ANDROID_HOME 'build-tools\36.0.0\apksigner.bat'
-    if (!$unsigned) { throw 'Missing unsigned release APK.' }
     $null = New-Item -ItemType Directory -Force -Path dist
-    & $signer sign --ks $keyFile --ks-pass env:POCKET_LEDGER_SIGN_PASS --v4-signing-enabled false --out dist\PocketLedger.apk $unsigned.FullName
-    if ($LASTEXITCODE) { throw 'APK signing failed.' }
-    & $signer verify --verbose dist\PocketLedger.apk
-    if ($LASTEXITCODE) { throw 'APK signature verification failed.' }
+    foreach ($abi in @('universal','arm64-v8a')) {
+        $output = @($metadata.elements | Where-Object {
+            if ($abi -eq 'universal') { $_.filters.Count -eq 0 }
+            else { $_.filters.value -contains $abi }
+        })
+        if ($output.Count -ne 1) { throw "Missing or ambiguous release output for $abi." }
+        $dest = if ($abi -eq 'universal') { 'dist\PocketLedger.apk' } else { 'dist\PocketLedger-arm64.apk' }
+        & $signer sign --ks $keyFile --ks-pass env:POCKET_LEDGER_SIGN_PASS --v4-signing-enabled false --out $dest (Join-Path $outputDir $output[0].outputFile)
+        if ($LASTEXITCODE) { throw "APK signing failed for $abi." }
+        & $signer verify --verbose $dest
+        if ($LASTEXITCODE) { throw "APK verification failed for $abi." }
+    }
 } finally {
     Remove-Item Env:POCKET_LEDGER_SIGN_PASS -ErrorAction SilentlyContinue
     Pop-Location

@@ -1,0 +1,12 @@
+<resources>
+    <style name="AccentOceanLight"><item name="android:colorAccent">#215DB0</item></style>
+    <style name="AccentOceanDark"><item name="android:colorAccent">#A8CBFF</item></style>
+    <style name="AccentVioletLight"><item name="android:colorAccent">#6844AC</item></style>
+    <style name="AccentVioletDark"><item name="android:colorAccent">#D5BAFF</item></style>
+    <style name="AccentRoseLight"><item name="android:colorAccent">#9C3C65</item></style>
+    <style name="AccentRoseDark"><item name="android:colorAccent">#FFB6CE</item></style>
+    <style name="AccentAmberLight"><item name="android:colorAccent">#855800</item></style>
+    <style name="AccentAmberDark"><item name="android:colorAccent">#FFCF82</item></style>
+    <style name="AccentJadeLight"><item name="android:colorAccent">#21654F</item></style>
+    <style name="AccentJadeDark"><item name="android:colorAccent">#90DDC1</item></style>
+</resources>

@@ -18,9 +18,7 @@ import java.text.*;
 import java.util.*;
 
 public final class LedgerActivity extends Activity {
-    private static final int HERO = 0xff175344, LIME = 0xffe2f1b7;
-    private int ink = 0xff19332b, accent = HERO, muted = 0xff50665e, paper = 0xfff6f7f1;
-    private int surface = Color.WHITE, secondary = 0xffe6ede2, onAccent = Color.WHITE;
+    private int ink,accent,muted,paper,surface,secondary,onAccent;
     private static final String[] THEMES = {"Light","Dark","Pitch Black"};
     private int themeChoice;
     private String requestedDraft;
@@ -39,13 +37,17 @@ public final class LedgerActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         themeChoice = getPreferences(MODE_PRIVATE).getInt("theme",0);
-        if (themeChoice != 0) {
-            setTheme(android.R.style.Theme_Material_NoActionBar);
-            ink = 0xffe9f1eb; accent = 0xffa2dfba; muted = 0xffb1c3b8; onAccent = 0xff103622;
-            paper = themeChoice == 2 ? Color.BLACK : 0xff16201b;
-            surface = themeChoice == 2 ? 0xff111311 : 0xff233129;
-            secondary = themeChoice == 2 ? 0xff1d231e : 0xff304137;
-        }
+        boolean dark=themeChoice!=0;
+        if(dark)setTheme(android.R.style.Theme_Material_NoActionBar);
+        Appearance.apply(this,dark);
+        accent=Appearance.swatch(this,Appearance.selected(this),dark);
+        // The older platform accent can be too light for small text on a light surface.
+        if(!dark && Color.luminance(accent)>0.17)accent=Appearance.mix(accent,Color.BLACK,0.32f);
+        onAccent=Appearance.foreground(accent);
+        ink=dark?0xfff2f1f4:0xff1d1b20;muted=dark?0xffc5c2ca:0xff55525b;
+        paper=themeChoice==2?Color.BLACK:Appearance.mix(dark?0xff151419:Color.WHITE,accent,dark?0.035f:0.055f);
+        surface=themeChoice==2?0xff111111:dark?Appearance.mix(0xff211f24,accent,0.03f):Color.WHITE;
+        secondary=Appearance.mix(surface,accent,dark?0.16f:0.12f);
         super.onCreate(state);
         ReviewNotifications.createChannel(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -134,14 +136,17 @@ public final class LedgerActivity extends Activity {
         LinearLayout item=column();item.setGravity(Gravity.CENTER);pad(item,2,4);
         ImageView glyph=icon(resource,active?accent:muted);pad(glyph,12,3);
         if(active)glyph.setBackground(bg(secondary,14));
-        item.addView(glyph,dp(52),dp(28));item.addView(label(title,12,active?accent:muted,active));
+        item.addView(glyph,dp(52),dp(28));
+        TextView caption=label(title,12,active?accent:muted,active);
+        caption.setGravity(Gravity.CENTER);caption.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        item.addView(caption,new LinearLayout.LayoutParams(-1,-2));
         item.setContentDescription(title);item.setFocusable(true);item.setSelected(active);
         item.setOnClickListener(v->{tab=name;visibleRows=60;draw();});
         bar.addView(item,new LinearLayout.LayoutParams(0,-2,1));
     }
     private void toolbar(){
         LinearLayout row=new LinearLayout(this);pad(row,18,3);row.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ledger);row.addView(mark,dp(26),dp(26));
+        ImageView mark=icon(R.drawable.nav_ledger,onAccent);pad(mark,6,6);mark.setBackground(bg(accent,9));row.addView(mark,dp(32),dp(32));
         TextView name=label("Pocket Ledger",18,ink,true);pad(name,9,0);row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
         boolean settings=tab.equals("Settings");ImageView action=icon(settings?R.drawable.nav_back:R.drawable.nav_settings,ink);
         pad(action,12,12);action.setBackground(bg(surface,20));action.setContentDescription(settings?"Back":"Settings");action.setFocusable(true);
@@ -202,14 +207,29 @@ public final class LedgerActivity extends Activity {
     private String date(long t,String pattern) {return new SimpleDateFormat(pattern,INDIA).format(new Date(t));}
     private void ledger(List<JSONObject> all) {
         long now=System.currentTimeMillis(), total=0; String month=date(now,"yyyyMM");
-        int transactions=0;
-        for(JSONObject r:all) if(!r.optBoolean("pending") && month.equals(date(r.optLong("date"),"yyyyMM"))){total+=r.optLong("amount");transactions++;}
-        LinearLayout hero=column();GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff123e36,0xff23594e,0xff1d5141});
-        wash.setCornerRadius(dp(24));hero.setBackground(wash);pad(hero,22,20);content.addView(hero);
-        hero.addView(label(date(now,"MMMM yyyy")+"  ·  Total spent",15,LIME,true));space(hero,6);
-        TextView sum=label(money(total),38,Color.WHITE,true);sum.setLetterSpacing(-0.045f);hero.addView(sum);
-        hero.addView(label(transactions+" confirmed "+(transactions==1?"expense":"expenses"),14,0xffd8eadb,false));space(hero,16);
-        Button add=button("+   Add expense",false,()->form(null));add.setBackground(bg(LIME,18));add.setTextColor(HERO);hero.addView(add,new LinearLayout.LayoutParams(-2,-2));space(content,22);
+        int transactions=0;Map<String,Long> methods=new HashMap<>();
+        for(JSONObject r:all) if(!r.optBoolean("pending") && month.equals(date(r.optLong("date"),"yyyyMM"))){
+            long value=r.optLong("amount");total+=value;transactions++;methods.merge(r.optString("method"),value,Long::sum);
+        }
+        LinearLayout hero=column();int deep=Appearance.mix(accent,Color.BLACK,0.62f);
+        GradientDrawable wash=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{deep,Appearance.mix(accent,Color.BLACK,0.45f)});
+        wash.setCornerRadius(dp(28));hero.setBackground(wash);pad(hero,24,22);content.addView(hero);
+        hero.addView(label(date(now,"MMMM yyyy")+"  ·  Total spent",15,Color.WHITE,false));space(hero,8);
+        TextView sum=label(money(total),42,Color.WHITE,true);sum.setLetterSpacing(-0.045f);hero.addView(sum);
+        hero.addView(label(transactions+" confirmed "+(transactions==1?"expense":"expenses"),14,Color.WHITE,false));space(hero,18);
+        Button add=button("+   Add expense",false,()->form(null));add.setBackground(bg(Color.WHITE,24));add.setTextColor(deep);hero.addView(add,new LinearLayout.LayoutParams(-2,-2));space(content,14);
+        if(!methods.isEmpty()){
+            LinearLayout panel=section("Spending by payment method");
+            List<Map.Entry<String,Long>> ordered=new ArrayList<>(methods.entrySet());
+            ordered.sort(Map.Entry.<String,Long>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()));
+            for(Map.Entry<String,Long> entry:ordered){
+                LinearLayout row=new LinearLayout(this);space(panel,8);panel.addView(row);
+                row.addView(label(entry.getKey(),14,ink,false),new LinearLayout.LayoutParams(0,-2,1));
+                row.addView(label(money(entry.getValue()),14,ink,true));space(panel,4);
+                LinearLayout track=new LinearLayout(this);track.setBackground(bg(secondary,3));track.setWeightSum(1f);panel.addView(track,-1,dp(5));
+                View fill=new View(this);fill.setBackground(bg(accent,3));track.addView(fill,new LinearLayout.LayoutParams(0,-1,(float)((double)entry.getValue()/total)));
+            }
+        }
         LinearLayout line=new LinearLayout(this); line.setGravity(Gravity.CENTER_VERTICAL); content.addView(line);
         line.addView(label("History",22,ink,true),new LinearLayout.LayoutParams(0,-2,1));
         line.addView(button(query.isEmpty()?"Search":"Clear search",false,()->{
@@ -330,6 +350,24 @@ public final class LedgerActivity extends Activity {
                     recreate();
                 }
             }).setNegativeButton("Cancel",null).show()));
+        space(panel,16);panel.addView(label("Accent color",16,ink,true));space(panel,4);
+        int selected=Appearance.selected(this);
+        for(int start=0;start<Appearance.NAMES.length;start+=2){
+            LinearLayout row=new LinearLayout(this);panel.addView(row);
+            for(int i=start;i<start+2;i++){
+                final int choice=i;boolean active=selected==i;
+                int color=Appearance.swatch(this,i,themeChoice!=0);
+                Button tile=button(Appearance.NAMES[i],false,()->{
+                    if(choice!=selected){getPreferences(MODE_PRIVATE).edit().putInt("accent",choice).apply();recreate();}
+                });
+                GradientDrawable outline=bg(active?secondary:surface,14);outline.setStroke(dp(active?2:1),active?accent:Appearance.mix(surface,ink,0.22f));
+                tile.setBackground(outline);tile.setTextColor(ink);tile.setTextSize(14);pad(tile,8,4);
+                GradientDrawable swatch=bg(color,12);swatch.setBounds(0,0,dp(18),dp(18));
+                tile.setCompoundDrawablesRelative(swatch,null,null,null);tile.setCompoundDrawablePadding(dp(4));
+                tile.setSelected(active);tile.setContentDescription(Appearance.NAMES[i]+(active?", selected":""));
+                LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(0,-2,1);size.setMargins(dp(2),dp(3),dp(2),dp(3));row.addView(tile,size);
+            }
+        }
         panel=section("Review alerts");
         boolean alerts=ReviewNotifications.enabled(this);
         panel.addView(label(alerts?"Enabled · Tap a payment alert to edit and confirm it.":"Off · Enable alerts to review each new payment as it arrives.",15,muted,false));space(panel,8);

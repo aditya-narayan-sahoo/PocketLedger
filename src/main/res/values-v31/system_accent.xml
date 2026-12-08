@@ -1,0 +1,4 @@
+<resources>
+    <style name="AccentSystemLight"><item name="android:colorAccent">@android:color/system_accent1_600</item></style>
+    <style name="AccentSystemDark"><item name="android:colorAccent">@android:color/system_accent1_200</item></style>
+</resources>

@@ -6,7 +6,7 @@ A personal Android expense tracker for INR payments. Record cash by hand, captur
 
 ## Install or update
 
-Download `PocketLedger.apk` under **Assets** in the latest release, copy it to your phone, and open it from Files. Android may ask you to allow Files to install apps. For an existing installation, choose **Update** to keep your ledger. Uninstalling or clearing app storage erases it.
+Choose **PocketLedger-arm64.apk** for a modern 64-bit ARM phone. **PocketLedger.apk** is the universal download for other Android processors or when you are unsure. Both contain the same offline receipt scanner. Copy the APK to your phone and open it from Files. For an existing installation, choose **Update** to keep your ledger. Uninstalling or clearing app storage erases it.
 
 ## Using Pocket Ledger
 
@@ -15,9 +15,11 @@ Download `PocketLedger.apk` under **Assets** in the latest release, copy it to y
 | Ledger | Add cash, UPI, wallet, card, bank or other expenses. Search by purpose, merchant or method. Tap an entry to edit its details. |
 | Review | Check a captured or imported amount, merchant, date and payment method. Add a purpose, then confirm or dismiss the draft. |
 | Capture | Check notification access, choose a receipt image, paste payment text, or enter an expense manually. |
-| Settings (top-right sliders) | Change the theme, configure payment capture and review alerts, or transfer expenses using CSV. |
+| Settings (top-right gear) | Choose the theme and accent palette, configure capture and review alerts, or transfer expenses using CSV. |
 
 Choose **Light**, **Dark** or **Pitch Black** under **Settings → Appearance**. To review a payment as soon as it is captured, allow Pocket Ledger to send notifications. Tapping a review alert opens that payment. Swiping it away keeps the draft available in Review.
+
+The default accent follows the Android system palette on Android 12 and newer, and uses the platform theme accent on earlier versions. Pick Ocean, Violet, Rose, Amber or Jade in Appearance to personalize the spending card, payment-method breakdown, buttons and navigation.
 
 ## Capture a UPI payment without an SMS
 

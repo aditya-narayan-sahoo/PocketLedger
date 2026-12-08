@@ -7,9 +7,23 @@ android {
         applicationId 'local.pocketledger'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '1.3'
+        versionCode 5
+        versionName '1.4'
     }
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'
+            universalApk true
+        }
+    }
+    packaging { jniLibs { useLegacyPackaging = true } }
+    testOptions.unitTests.includeAndroidResources = true
 }
 
-dependencies { implementation 'com.google.mlkit:text-recognition:16.0.1' }
+dependencies {
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+}
