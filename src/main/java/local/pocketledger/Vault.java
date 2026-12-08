@@ -57,14 +57,14 @@ final class Vault {
         return new JSONObject().put("id", UUID.randomUUID().toString()).put("amount", amount).put("method", method)
             .put("purpose", purpose).put("merchant", merchant).put("date", date).put("source", source).put("pending", pending);
     }
-    static synchronized void capture(Context c, String text, String method, String source, String event, long date) {
+    static synchronized String capture(Context c, String text, String method, String source, String event, long date) {
         PaymentParser p = PaymentParser.parse(text, method);
-        if (p == null) return;
+        if (p == null) return "No outgoing INR payment recognized. Enter the expense manually.";
         try {
             String identity = p.reference.isEmpty() ? source + "|" + event + "|" + p.paise + "|" + p.merchant : "ref|" + p.reference + "|" + p.paise;
             String hash = android.util.Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(identity.getBytes(StandardCharsets.UTF_8)), android.util.Base64.NO_WRAP);
             JSONArray seen = read(c).getJSONArray("seen");
-            for (int i = 0; i < seen.length(); i++) if (hash.equals(seen.getString(i))) return;
+            for (int i = 0; i < seen.length(); i++) if (hash.equals(seen.getString(i))) return "This receipt was already captured.";
             JSONObject draft = row(p.paise, p.method, "", p.merchant, date, source, true);
             change(c, state -> {
                 JSONArray history = state.getJSONArray("seen");
@@ -74,6 +74,7 @@ final class Vault {
             });
             ReviewNotifications.post(c, draft.getString("id"), p);
             c.sendBroadcast(new android.content.Intent("local.pocketledger.CHANGED").setPackage(c.getPackageName()));
-        } catch (Exception e) { android.util.Log.e("PocketLedger", "Could not store payment draft"); }
+            return null;
+        } catch (Exception e) { android.util.Log.e("PocketLedger", "Could not store payment draft"); return "Could not store this draft."; }
     }
 }

@@ -1,22 +1,55 @@
 # Pocket Ledger
 
-Pocket Ledger is a personal INR expense tracker for Android 8 or newer. Copy `dist/PocketLedger.apk` to your phone and open it from Files. If prompted, allow Files to install the APK.
+A personal Android expense tracker for INR payments. Record cash by hand, capture outgoing UPI and bank alerts, and decide which payments belong in your ledger. Your monthly total includes confirmed expenses only.
 
-## Using the ledger
+**[Download the signed APK from GitHub Releases](https://github.com/aditya-narayan-sahoo/PocketLedger/releases/latest)** · Android 8.0 or newer
 
-- Choose **Add expense** to record cash, UPI, wallet, card, bank or other spending. Enter the amount and purpose, then optionally add the merchant and adjust the date.
-- In **Capture → Appearance**, choose **Light**, **Dark** or **Pitch Black**. The app remembers your choice.
-- Open **Capture** to enable incoming SMS or Android notification access. Either source can work independently. Notification capture recognizes Google Pay, PhonePe, Paytm, BHIM, CRED and Amazon Pay.
-- Open **Review** after a payment. Check the amount, merchant, method and date, enter the purpose and confirm. Dismiss unrelated alerts or duplicates. Only confirmed transactions appear in history and in the monthly total.
-- For immediate review, allow Pocket Ledger to send notifications when Android asks. Each newly captured draft gets an alert with the amount and available merchant. Tap it to open that payment. Swiping the alert away keeps the draft in **Review**. Manage the alert channel under **Capture → Review alerts**.
-- Use **Search** to find an expense by purpose, merchant or method. Tap a saved expense to edit or delete it.
+## Install or update
 
-Capture starts with new alerts after access is granted. The parser recognizes common English-language outgoing payment messages containing an INR amount. Providers can change their wording or hide notification details. An SMS and notification with the same recognized transaction reference and amount produce one draft. When references are missing, both can appear for review. Some Android versions restrict SMS or notification access for sideloaded apps. If Android blocks notification access, check the app's system info screen for **Allow restricted settings**.
+Download `PocketLedger.apk` under **Assets** in the latest release, copy it to your phone, and open it from Files. Android may ask you to allow Files to install apps. For an existing installation, choose **Update** to keep your ledger. Uninstalling or clearing app storage erases it.
 
-## Device storage
+## Using Pocket Ledger
 
-Expenses, drafts and duplicate-detection identifiers are encrypted with AES-256-GCM in app-private storage. Android Keystore holds the encryption key. The app has no internet permission, uses no analytics, and disables backup. Clearing app storage, uninstalling or losing the phone means losing the ledger. To update the app while retaining records, install a newer APK signed with the same key over the existing installation.
+| Tab | What you can do |
+| --- | --- |
+| Ledger | Add cash, UPI, wallet, card, bank or other expenses. Search by purpose, merchant or method. Tap an entry to edit its details. |
+| Review | Check a captured or imported amount, merchant, date and payment method. Add a purpose, then confirm or dismiss the draft. |
+| Capture | Check notification access, paste the text of a missed payment receipt, or enter an expense manually. |
+| Settings | Change the theme, configure payment capture and review alerts, or transfer expenses using CSV. |
 
-## Building the APK
+Choose **Light**, **Dark** or **Pitch Black** under **Settings → Appearance**. To review a payment as soon as it is captured, allow Pocket Ledger to send notifications. Tapping a review alert opens that payment. Swiping it away keeps the draft available in Review.
 
-On Windows, set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to an Android SDK with platform 36 and build tools 36.0.0. Run `package-release.ps1` to build, sign and verify the release APK. The script retains the signing key and a Windows-user-protected password in `%LOCALAPPDATA%\PocketLedgerSigning` for subsequent releases. The release signing key is separate from each phone's ledger encryption key.
+## Capture a UPI payment without an SMS
+
+1. In your UPI app and in Android settings, enable the app’s outgoing transaction notifications.
+2. In Pocket Ledger, open **Settings → Payment notifications → Manage notification access** and enable Pocket Ledger.
+3. After a payment, open its review alert or the **Review** tab. Capture works at any positive supported INR amount, including payments under ₹500, when the app posts a recognizable outgoing transaction alert.
+
+Supported notification sources are Google Pay, PhonePe, Paytm, BHIM, CRED and Amazon Pay. Bank debit SMS capture is optional and works independently. Android may require **Allow restricted settings** in Pocket Ledger’s app info for sideloaded apps.
+
+Capture reads new alerts. A success screen inside a payment app alone cannot trigger capture. If a payment is missing, use **Capture → Paste receipt**, enter it manually, or import a CSV. Recognition depends on English-language wording and visible amounts. Matching transaction references and amounts suppress duplicate alerts. Without a shared reference, two drafts can appear for review.
+
+## Work with your data in Excel
+
+**Export.** Open **Settings → Export CSV** and choose a destination, such as Downloads. Copy the file to your PC and open it in Excel. The UTF-8 CSV includes the date, time with UTC offset, decimal INR amount, method, purpose, merchant, review status, source and record ID. Filter **Status** to **Confirmed** before totaling spending. The exported file is readable outside the app and should be stored privately.
+
+**Import.** Save your sheet as **CSV UTF-8 (comma delimited)**, copy it to the phone, then choose **Settings → Import CSV for review**. Each new row becomes a draft, even if its CSV status says Confirmed. Imported drafts appear in Review together without generating an alert per row.
+
+```csv
+Date,Amount,Method,Purpose,Merchant
+2026-12-08,45.50,UPI,Evening tea,Corner Tea
+2026-12-08,320.00,Cash,Weekly groceries,"Market, East Gate"
+```
+
+- **Date** and **Amount** are required. Use `YYYY-MM-DD` and positive INR amounts with up to two decimal places. Use plain numbers without a currency symbol or thousands separators.
+- **Method**, **Purpose** and **Merchant** are optional. A blank method becomes Other. A blank purpose can be filled in during review. Headers are case-insensitive and may be reordered.
+- Keep exported IDs when moving data between devices. IDs already in the destination ledger or Review are skipped. Without IDs, importing the exact same file again skips rows still present. An edited file without IDs can produce new drafts.
+- Imports are validated before saving. If a row is invalid, fix the reported row and retry. Each file supports up to 10,000 expenses and 8 MiB.
+
+## Storage and permissions
+
+Expenses and drafts live in app-private storage encrypted with AES-256-GCM. Android Keystore holds the key. Pocket Ledger has no internet permission, analytics or automatic backup. Raw messages are processed for payment details. CSV files you explicitly export sit outside the encrypted ledger.
+
+## Build from source
+
+On Windows, set `JAVA_HOME` to JDK 21 and `ANDROID_HOME` to an Android SDK with platform 36 and build tools 36.0.0. Run `package-release.ps1` to build and verify `dist/PocketLedger.apk`. The script stores your signing key and Windows-user-protected password in `%LOCALAPPDATA%\PocketLedgerSigning`. A locally generated key signs a separate build and cannot update an installation signed by the published release key.

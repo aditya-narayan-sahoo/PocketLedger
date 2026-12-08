@@ -13,6 +13,7 @@ final class PaymentParser {
     private static final Pattern AFTER = pattern(VERB + "(?:\\s+(?:by|for|of|with|amount|successfully))?\\s*[:\\-]?\\s*" + MONEY);
     private static final Pattern BEFORE = pattern(MONEY + "\\s+(?:(?:has been|was|is|successfully)\\s+)?" + VERB);
     private static final Pattern ACTION = pattern(VERB);
+    private static final Pattern SUCCESS_TO = pattern("\\bpayment\\s+(?:was\\s+)?successful\\b[\\s\\S]{0,100}?"+MONEY+"\\s+to\\s+");
     private static final Pattern AMOUNT = pattern(MONEY);
     private static final Pattern MERCHANT = pattern("\\b(?:to|at)\\s+(?!your\\b|account\\b|a/c\\b)([\\p{L}\\d][\\p{L}\\d .@_&'-]{0,65}?)(?=\\s+(?:on|via|from|using|ref|upi ref|txn|avl|bal|a/c|at \\d)\\b|[;,!\\n]|\\.\\s|$)");
     private static final Pattern REF = pattern("\\b(?:UPI\\s*(?:ref(?:erence)?|txn)|ref(?:erence)?|UTR|RRN)(?:\\s*(?:no\\.?|number|id))?\\s*[:#.-]?\\s*(\\d{10,18})\\b");
@@ -26,7 +27,7 @@ final class PaymentParser {
         return new BigDecimal(number.replace(",", "")).movePointRight(2).longValueExact();
     }
     static PaymentParser parse(String text, String defaultMethod) {
-        if (SKIP.matcher(text).find() || !ACTION.matcher(text).find()) return null;
+        if (SKIP.matcher(text).find() || (!ACTION.matcher(text).find() && !SUCCESS_TO.matcher(text).find())) return null;
         Matcher amount = AFTER.matcher(text);
         if (!amount.find()) {
             amount = BEFORE.matcher(text);

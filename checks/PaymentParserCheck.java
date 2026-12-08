@@ -26,6 +26,9 @@ public class PaymentParserCheck {
         rejects("Bill reminder: INR 999 due");
         rejects("Sent ₹0.00");
         rejects("Sent Rs 9.999");
+        accepts("Payment successful\n₹12.50 to Tea Stall",1250,"Tea Stall","Bank","");
+        rejects("Payment successful\nReceived ₹12.50 from Tea Stall");
+        rejects("Payment successful: ₹40");
         System.out.println(checked + " parser checks passed");
     }
 }
